@@ -319,22 +319,26 @@ function InterviewProgress({ applicant }: { applicant: Applicant }) {
   const done = count === TOTAL_INTERVIEW_ACCOUNTS;
   const doneIds = new Set(applicant.interviewer_ids || []);
 
-  const { data: members } = useQuery({
-    queryKey: ["interviewers", officeId],
+  const { data: members, error, isLoading } = useQuery({
+    queryKey: ["interviewers", officeId, applicant.id],
     enabled: open && !!officeId,
     queryFn: async () => {
-      const { data: rpc, error } = await (supabase as any).rpc("get_office_interviewers");
-      if (!error && rpc) return rpc as any[];
-      const { data } = await (supabase as any).from("profiles").select("*").eq("office_id", officeId!);
-      return ((data || []) as any[]).filter((p) => p.role !== "superadmin");
+      const { data, error } = await supabase.rpc("get_applicant_interviewers", {
+        p_applicant_id: applicant.id,
+      });
+      if (error) throw error;
+      return data;
     },
   });
 
-  const label = (p: any) => p.email || p.full_name || p.name || p.display_name || p.id.slice(0, 8);
-  const rows = (members || []).map((p) => ({ key: p.id, name: label(p), scored: doneIds.has(p.id) }));
+  const rows = (members || []).map((p) => ({
+    key: p.id,
+    name: p.email || "Email unavailable",
+    scored: doneIds.has(p.id),
+  }));
   const known = new Set(rows.map((r) => r.key));
   const unknownDone = [...doneIds].filter((i) => !known.has(i));
-  unknownDone.forEach((i, n) => rows.push({ key: i, name: `Interviewer (${i.slice(0, 8)})`, scored: true }));
+  unknownDone.forEach((i) => rows.push({ key: i, name: "Email unavailable", scored: true }));
   rows.sort((a, b) => Number(a.scored) - Number(b.scored) || a.name.localeCompare(b.name));
   const pending = rows.filter((r) => !r.scored).length;
 
@@ -356,8 +360,10 @@ function InterviewProgress({ applicant }: { applicant: Applicant }) {
           {count} of {TOTAL_INTERVIEW_ACCOUNTS} scored{members && ` · ${pending} pending`}
         </p>
         <div className="grid gap-2">
-          {!members ? (
+          {isLoading ? (
             <p className="text-sm text-muted-foreground text-center py-4">Loading...</p>
+          ) : error ? (
+            <p className="text-sm text-destructive text-center py-4">Unable to load interviewer emails.</p>
           ) : !rows.length ? (
             <p className="text-sm text-muted-foreground text-center py-4">No interviewers found.</p>
           ) : rows.map((r) => (

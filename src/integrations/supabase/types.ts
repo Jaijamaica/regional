@@ -206,7 +206,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      get_applicant_interviewers: {
+        Args: {
+          p_applicant_id: string
+        }
+        Returns: {
+          email: string | null
+          id: string
+          role: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
